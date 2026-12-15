@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/dev-district-logo.png" alt="Dev District" width="160"><br><a href="https://devdistrict.xyz">Website</a> | <a href="https://discord.gg/ybJ6Nsyw8E">Discord</a></p>
+<p align="center"><img src="assets/dev-district-logo.png" alt="Dev District" width="320"><br><a href="https://devdistrict.xyz">Website</a> | <a href="https://discord.gg/ybJ6Nsyw8E">Discord</a></p>
 
 # Muse Roblox MCP
 
