@@ -2,6 +2,8 @@
 
 **Connect Muse to Roblox Studio — safely, read-only first.**
 
+> **Can anyone connect with zero setup? No — and that's for your security.** Studio's MCP server only runs on your own computer, so no website or remote assistant can reach it until you start the local bridge and approve the connection. A truly zero-setup version would mean anyone could reach your Studio place. The easiest safe path is the one-click setup in Quick start below: run `setup-windows.ps1` on Windows or `setup-macos.sh` on macOS — that's as close to one-click as security allows.
+> 
 Roblox Studio's built-in MCP server runs locally on your computer over stdio. Muse runs somewhere else, so it cannot launch that local process directly. This project bridges the gap:
 
 ```text
