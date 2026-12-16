@@ -18,7 +18,7 @@ bridge.py  (127.0.0.1:8765, API-key protected, read-only allowlist)
 Muse  ── muse_client.py ──►  your Studio place
 ```
 
-> **Status:** early / read-only. Muse can inspect your open place and read scripts. It cannot edit, run Luau, start/stop play, or publish through this bridge. Write access is intentionally not included yet.
+> **Status:** read-only by default. Muse can inspect your open place and read scripts. Write tools (`execute_luau`, `multi_edit`, `start_stop_play`) exist but are **off unless you deliberately start setup with `-AllowWrite` (Windows) / `--allow-write` (macOS)** — see Security. Publishing is never exposed.
 
 ## Why read-only?
 
@@ -35,7 +35,7 @@ Studio MCP is powerful. Depending on the tools exposed, an MCP client may be abl
 | `script_read` | Read a script |
 | `get_console_output` | Read Studio console output |
 
-Everything else is blocked, including `execute_luau`, `multi_edit`, and play controls. `tools/list` is filtered too, so blocked tools are not advertised.
+Everything else is blocked by default, including `execute_luau`, `multi_edit`, and play controls. `tools/list` is filtered too, so blocked tools are not advertised. With `--allow-write` those three write tools are advertised and pass; the Muse-side client still blocks them unless `BRIDGE_ALLOW_WRITE=1` is set for that call.
 
 ## Requirements
 
@@ -83,8 +83,10 @@ Clone or download this repository, then run the setup script for your OS.
 git clone https://github.com/Mankey/muse-roblox-mcp.git
 cd muse-roblox-mcp
 .\setup-windows.ps1                 # Cloudflare (default)
-.\setup-windows.ps1 -Tunnel ngrok   # ngrok
+.\setup-windows.ps1 -Tunnel ngrok   # ngrok (stable hostname, recommended)
+.\setup-windows.ps1 -Tunnel ngrok -NgrokDomain your-name.ngrok-free.dev  # saved + reused
 .\setup-windows.ps1 -Tunnel local   # same computer only
+.\setup-windows.ps1 -AllowWrite     # opt-in write tools (read Security first)
 ```
 
 If PowerShell blocks local scripts, run this once for the current window and try again:
@@ -100,8 +102,10 @@ git clone https://github.com/Mankey/muse-roblox-mcp.git
 cd muse-roblox-mcp
 chmod +x setup-macos.sh
 ./setup-macos.sh                    # Cloudflare (default)
-./setup-macos.sh --tunnel ngrok     # ngrok
+./setup-macos.sh --tunnel ngrok     # ngrok (stable hostname, recommended)
+./setup-macos.sh --tunnel ngrok --ngrok-domain your-name.ngrok-free.dev  # saved + reused
 ./setup-macos.sh --tunnel local     # same computer only
+./setup-macos.sh --allow-write      # opt-in write tools (read Security first)
 ```
 
 The setup script:
@@ -110,8 +114,9 @@ The setup script:
 - creates or reuses a long random API key;
 - stores it outside the repo in `~/.muse-roblox-mcp/api-key.txt` with owner-only permissions;
 - copies it to your clipboard for Muse's secure credential page;
-- starts the bridge on `127.0.0.1:8765`;
-- starts the tunnel and prints the hostname to give Muse.
+- starts the bridge on `127.0.0.1:8765` (warm: Studio MCP initialized + tools cached at boot);
+- starts the tunnel, verifies the public URL really reaches the bridge (`/health` self-check), and prints the hostname to give Muse;
+- **auto-reconnects** if the bridge or tunnel dies: restart with backoff, same API key back on your clipboard, `READY` re-printed (new hostname on Cloudflare, same on ngrok). `Ctrl+C` is the only stop.
 
 Leave the setup terminal and Studio open while you use the connection. Press `Ctrl+C` in the terminal to stop both the bridge and tunnel.
 
@@ -155,10 +160,11 @@ The setup script prints the hostname and saves it in `~/.muse-roblox-mcp/tunnel-
 - It binds only to `127.0.0.1`; Cloudflare Tunnel, ngrok, or your own HTTPS reverse proxy forwards to it.
 - Requests require `Authorization: Bearer <key>` or `X-API-Key: <key>`.
 - Request bodies are capped at 2 MB.
-- Only `initialize`, `ping`, `tools/list`, `tools/call`, and notifications are accepted.
-- `tools/call` is checked against the read-only allowlist before anything reaches Studio.
-- If the Studio MCP process exits, the bridge tries to restart it on the next request.
-- `muse_client.py` repeats the read-only check on Muse's side and refuses redirects.
+- Only `initialize`, `ping`, `tools/list`, `tools/call`, and notifications are accepted. `initialize`/`ping` are answered locally; notifications get `202` + empty body.
+- `tools/call` is checked against the allowlist before anything reaches Studio. `tools/list` is cached for 5 minutes and refreshed in the background.
+- **Fast-fail timeouts:** initialize 25s, read calls 30s, write/play 60s. A hung Studio MCP is killed (whole process tree) and restarted on the next call instead of hanging for minutes; the error includes the last Studio MCP log lines.
+- Request bodies are read before any rejection, so a `401` cannot poison the tunnel's reused connection.
+- `muse_client.py` is single-shot (1 HTTPS round trip per call), repeats the allowlist check on Muse's side, refuses redirects, retries transient tunnel drops for read calls only (never writes, never timeouts), and treats tunnel interstitial pages as plain errors.
 
 ## Configuration
 
@@ -168,6 +174,8 @@ The bridge reads these environment variables:
 | --- | --- | --- |
 | `BRIDGE_API_KEY` | required | Long random key, minimum 32 characters |
 | `BRIDGE_PORT` | `8765` | Localhost port for the bridge |
+| `BRIDGE_ALLOW_WRITE` | unset (read-only) | `1` enables `execute_luau`/`multi_edit`/`start_stop_play` |
+| `BRIDGE_INIT_TIMEOUT` / `BRIDGE_CALL_TIMEOUT` / `BRIDGE_WRITE_TIMEOUT` | `25` / `30` / `60` | Fast-fail caps in seconds |
 | `STUDIO_MCP_CMD` | OS default | JSON list overriding the Studio MCP command |
 
 Example custom Studio command:
@@ -186,7 +194,7 @@ If you change `BRIDGE_PORT`, pass the same port to the setup script (`-Port` on 
 - ✅ Use Cloudflare Tunnel, ngrok, or a properly secured HTTPS reverse proxy — never router port-forwarding.
 - ✅ Use a unique, long, random API key.
 - ✅ Paste the key only into Muse's secure credential page.
-- ✅ Keep Studio's place saved/versioned, even though this bridge is read-only.
+- ✅ Keep Studio's place saved/versioned. This is essential with `--allow-write`: anyone with the key + hostname could then run Luau in your place, so treat that key like a password and stop the tunnel when done.
 - ✅ Stop the bridge/tunnel when you are done; a stopped tunnel URL reaches nothing.
 - ❌ Never commit `api-key.txt`, `.env` files, tunnel hostnames you consider private, or screenshots showing a key.
 - ❌ Do not remove the allowlist unless you fully understand the Studio tools you are exposing.
@@ -218,9 +226,13 @@ Check that:
 
 The key saved in Muse does not match `~/.muse-roblox-mcp/api-key.txt`. Re-run setup to copy the current key, then update Muse's secure credential. Do not paste the key into chat.
 
-### Tool blocked by read-only bridge
+### Tool blocked by bridge allowlist
 
-That is expected for edit/execute/play tools. This release is inspection-only by design.
+That is expected for edit/execute/play tools in the default read-only mode. Restart setup with `-AllowWrite` / `--allow-write` only if you want Muse to edit and run code, and set `BRIDGE_ALLOW_WRITE=1` on the Muse-side client call too.
+
+### Call timed out / bridge unreachable
+
+The bridge fast-fails a hung Studio MCP in ~30s and restarts it; the error shows the last Studio MCP log lines. Check Studio is open with MCP enabled and only **one** MCP client is connected to Studio at a time. If the tunnel dropped, setup auto-reconnects and re-prints `READY` — on Cloudflare the hostname changes, so give Muse the new one (ngrok's stable domain avoids this).
 
 ## Advanced: stable hostname
 
@@ -238,7 +250,7 @@ Run the mock-Studio test suite:
 python3 tests/test_bridge.py
 ```
 
-The tests verify initialization, filtered `tools/list`, an allowed read tool, blocked write/play tools, bad-key rejection, and notification handling.
+The tests verify local initialization, filtered/cached `tools/list`, an allowed read tool, write tools blocked by default and passing with `BRIDGE_ALLOW_WRITE=1`, bad-key rejection (including keep-alive connection-poisoning regression), notification handling, and fast-fail timeout with stderr tail + recovery.
 
 ## Limitations
 

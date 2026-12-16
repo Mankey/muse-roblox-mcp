@@ -7,7 +7,8 @@ authenticated client through a public tunnel URL. Treat the API key like a passw
 
 - Keep the bridge bound to `127.0.0.1`.
 - Expose it only through Cloudflare Tunnel, ngrok, or a secured HTTPS reverse proxy. Never use public port-forwarding.
-- A tunnel URL is not a password; the API key and read-only allowlist are the protection.
+- A tunnel URL is not a password; the API key and tool allowlist are the protection.
+- Read-only is the default. `--allow-write` / `-AllowWrite` additionally exposes `execute_luau`, `multi_edit`, and `start_stop_play`: anyone with the key and hostname could then run code in your open place. Enable it only on a hostname you control, keep the place saved/versioned, and stop the tunnel when done.
 - Never commit or share `api-key.txt`.
 - Paste the key only into Muse's secure credential flow.
 - Stop the bridge and tunnel when not in use.

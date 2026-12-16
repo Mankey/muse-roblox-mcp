@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-import json, sys
+import json, sys, time
+print("mock-studio ready", file=sys.stderr, flush=True)
 for line in sys.stdin:
     try: msg = json.loads(line)
     except Exception: continue
@@ -11,6 +12,8 @@ for line in sys.stdin:
         result = {"tools": [{"name": n} for n in
             ["list_roblox_studios", "script_read", "execute_luau", "multi_edit"]]}
     elif m == "tools/call":
+        if msg["params"]["name"] == "script_grep":
+            time.sleep(30)  # hang: bridge must fast-fail, not wait 120s
         result = {"content": [{"type": "text", "text": "mock:" + msg["params"]["name"]}]}
     else:
         result = {}
